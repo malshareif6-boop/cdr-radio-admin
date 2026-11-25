@@ -42,15 +42,22 @@
 
                     <p class="text-sm text-gray-500 mb-4">
                         Select the songs you want in this playlist.
-                        Selected songs will be saved in the displayed order.
+                        Selected songs are saved in the order shown below.
                     </p>
+
+                    <p class="text-sm text-gray-500 mb-4">
+                        Inactive songs stay attached to the playlist but are
+                        excluded from the radio stream.
+                    </p>
+
+                    @php($selectedIds = old('songs', $playlist->songs->pluck('id')->all()))
 
                     <div class="space-y-3">
                         @forelse ($songs as $song)
                             <label class="flex items-center gap-3 p-3 border rounded-md dark:border-gray-600">
                                 <input type="checkbox" name="songs[]" value="{{ $song->id }}"
                                     class="rounded border-gray-300"
-                                    {{ in_array($song->id, old('songs', $playlist->songs->pluck('id')->all())) ? 'checked' : '' }}>
+                                    @checked(in_array($song->id, $selectedIds))>
 
                                 <span class="text-gray-800 dark:text-gray-200">
                                     {{ $song->title }}
@@ -58,10 +65,16 @@
                                         <span class="text-gray-500"> — {{ $song->artist }}</span>
                                     @endif
                                 </span>
+
+                                @unless ($song->is_active)
+                                    <span class="ms-auto shrink-0 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                                        Inactive — excluded from the stream
+                                    </span>
+                                @endunless
                             </label>
                         @empty
                             <p class="text-gray-500">
-                                No active songs available. Upload songs first.
+                                No songs available. Upload songs first.
                             </p>
                         @endforelse
                     </div>

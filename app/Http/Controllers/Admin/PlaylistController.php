@@ -98,11 +98,21 @@ class PlaylistController extends Controller
 
     public function manageSongs(Playlist $playlist)
     {
-        $songs = Song::where('is_active', true)
+        // Load the pivot relationship once.
+        $playlist->load('songs');
+
+        // Attached songs, in stored pivot position order.
+        // Inactive songs stay attached on purpose.
+        $attached = $playlist->songs;
+
+        // Only active songs that are not attached yet.
+        $available = Song::where('is_active', true)
+            ->whereNotIn('id', $attached->pluck('id'))
             ->orderBy('title')
             ->get();
 
-        $playlist->load('songs');
+        // Attached first, then available alphabetically.
+        $songs = $attached->concat($available);
 
         return view('admin.playlists.songs', compact('playlist', 'songs'));
     }
