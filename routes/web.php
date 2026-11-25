@@ -56,6 +56,9 @@ Route::middleware(['auth', 'admin'])
 
         Route::put('playlists/{playlist}/songs', [PlaylistController::class, 'updateSongs'])
             ->name('playlists.songs.update');
+
+        Route::patch('playlists/{playlist}/songs/{song}/move', [PlaylistController::class, 'moveSong'])
+            ->name('playlists.songs.move');
     }); // Close Admin Routes group
 
 // Profile Routes

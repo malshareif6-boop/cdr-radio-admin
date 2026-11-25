@@ -16,11 +16,24 @@ class SongController extends Controller
     /**
      * Display a listing of the songs.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $songs = Song::latest()->paginate(10);
+        $search = trim((string) $request->query('search', ''));
 
-        return view('admin.songs.index', compact('songs'));
+        $songs = Song::query()
+            ->when($search !== '', function ($query) use ($search) {
+                $term = '%' . addcslashes($search, '\\%_') . '%';
+
+                $query->where(function ($query) use ($term) {
+                    $query->where('title', 'like', $term)
+                        ->orWhere('artist', 'like', $term);
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.songs.index', compact('songs', 'search'));
     }
 
     public function create()

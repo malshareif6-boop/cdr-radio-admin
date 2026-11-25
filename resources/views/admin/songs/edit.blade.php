@@ -1,69 +1,59 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 dark:text-gray-200 leading-tight">
-            Edit Song: {{ $song->title }}
+        <nav class="text-sm text-gray-500 dark:text-gray-400" aria-label="{{ __('Breadcrumb') }}">
+            <a href="{{ route('admin.songs.index') }}" class="hover:text-gray-700 dark:hover:text-gray-200">{{ __('Songs') }}</a>
+            <span class="mx-1" aria-hidden="true">/</span>
+            <span>{{ __('Edit') }}</span>
+        </nav>
+        <h2 class="mt-1 flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl dark:text-white">
+            <span class="truncate">{{ __('Edit Song: :title', ['title' => $song->title]) }}</span>
+            <x-badge :status="$song->is_active ? 'active' : 'inactive'" />
         </h2>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white dark:bg-gray-800 shadow-sm sm:rounded-lg p-6">
+    <div class="py-6 sm:py-8">
+        <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+            <form method="POST" action="{{ route('admin.songs.update', $song) }}">
+                @csrf
+                @method('PUT')
 
-                <form method="POST" action="{{ route('admin.songs.update', $song) }}">
-                    @csrf
-                    @method('PUT')
+                <x-card>
+                    <x-slot name="header">
+                        <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ __('Song details') }}</h3>
+                        <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{{ __('Update the title or artist. The audio file cannot be changed here.') }}</p>
+                    </x-slot>
 
-                    <!-- Song Title -->
-                    <div class="mb-4">
-                        <label for="title" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Song Title
-                        </label>
+                    <div class="space-y-6">
+                        <!-- Title -->
+                        <div>
+                            <x-input-label for="title" :value="__('Song Title')" :required="true" />
+                            <x-text-input id="title" name="title" type="text" :value="old('title', $song->title)" required maxlength="255"
+                                class="mt-1.5 block w-full"
+                                aria-describedby="{{ $errors->has('title') ? 'title-error' : '' }}"
+                                :aria-invalid="$errors->has('title') ? 'true' : null" />
+                            <x-input-error id="title-error" :messages="$errors->get('title')" class="mt-2" />
+                        </div>
 
-                        <input type="text" id="title" name="title" value="{{ old('title', $song->title) }}"
-                            required maxlength="255"
-                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm
-                                   focus:border-indigo-500 focus:ring-indigo-500
-                                   dark:bg-gray-900 dark:border-gray-700 dark:text-white">
-
-                        @error('title')
-                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
-                        @enderror
+                        <!-- Artist -->
+                        <div>
+                            <x-input-label for="artist" :value="__('Artist')" />
+                            <x-text-input id="artist" name="artist" type="text" :value="old('artist', $song->artist)" maxlength="255"
+                                class="mt-1.5 block w-full"
+                                aria-describedby="artist-help {{ $errors->has('artist') ? 'artist-error' : '' }}"
+                                :aria-invalid="$errors->has('artist') ? 'true' : null" />
+                            <p id="artist-help" class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ __('Optional. Leave blank if unknown.') }}</p>
+                            <x-input-error id="artist-error" :messages="$errors->get('artist')" class="mt-2" />
+                        </div>
                     </div>
 
-                    <!-- Artist -->
-                    <div class="mb-6">
-                        <label for="artist" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Artist
-                        </label>
-
-                        <input type="text" id="artist" name="artist" value="{{ old('artist', $song->artist) }}"
-                            maxlength="255"
-                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm
-                                   focus:border-indigo-500 focus:ring-indigo-500
-                                   dark:bg-gray-900 dark:border-gray-700 dark:text-white">
-
-                        @error('artist')
-                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="flex items-center gap-3">
-                        <button type="submit"
-                            class="px-4 py-2 bg-indigo-600 text-white rounded-md
-                                       hover:bg-indigo-700">
-                            Save Changes
-                        </button>
-
-                        <a href="{{ route('admin.songs.index') }}"
-                            class="px-4 py-2 bg-gray-500 text-white rounded-md
-                                  hover:bg-gray-600">
-                            Cancel
-                        </a>
-                    </div>
-
-                </form>
-
-            </div>
+                    <x-slot name="footer">
+                        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            <x-secondary-button :href="route('admin.songs.index')">{{ __('Cancel') }}</x-secondary-button>
+                            <x-primary-button>{{ __('Save Changes') }}</x-primary-button>
+                        </div>
+                    </x-slot>
+                </x-card>
+            </form>
         </div>
     </div>
 </x-app-layout>

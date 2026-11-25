@@ -11,13 +11,24 @@ use App\Models\Song;
 
 class PlaylistController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $playlists = Playlist::withCount('songs')
-            ->latest()
-            ->paginate(10);
+        $search = trim((string) $request->query('search', ''));
 
-        return view('admin.playlists.index', compact('playlists'));
+        $playlists = Playlist::withCount('songs')
+            ->when($search !== '', function ($query) use ($search) {
+                $term = '%' . addcslashes($search, '\\%_') . '%';
+
+                $query->where(function ($query) use ($term) {
+                    $query->where('name', 'like', $term)
+                        ->orWhere('description', 'like', $term);
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.playlists.index', compact('playlists', 'search'));
     }
 
     public function create()
@@ -137,6 +148,54 @@ class PlaylistController extends Controller
         return redirect()
             ->route('admin.playlists.index')
             ->with('success', 'Playlist songs updated successfully.');
+    }
+
+    public function moveSong(Request $request, Playlist $playlist, Song $song)
+    {
+        $validated = $request->validate([
+            'direction' => ['required', Rule::in(['up', 'down'])],
+        ]);
+
+        $moved = DB::transaction(function () use ($playlist, $song, $validated) {
+
+            // Attached song IDs in current position order (locked for update).
+            $ids = $playlist->songs()
+                ->lockForUpdate()
+                ->pluck('songs.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $index = array_search($song->id, $ids, true);
+
+            // The song must belong to this playlist.
+            abort_if($index === false, 404);
+
+            $target = $validated['direction'] === 'up' ? $index - 1 : $index + 1;
+
+            // First song cannot move up, last song cannot move down.
+            if (! isset($ids[$target])) {
+                return false;
+            }
+
+            [$ids[$index], $ids[$target]] = [$ids[$target], $ids[$index]];
+
+            // Rewrite sequential positions starting at 1.
+            foreach ($ids as $position => $id) {
+                $playlist->songs()->updateExistingPivot($id, ['position' => $position + 1]);
+            }
+
+            return true;
+        });
+
+        if (! $moved) {
+            return redirect()
+                ->route('admin.playlists.songs', $playlist)
+                ->withErrors(['direction' => 'This song cannot be moved further in that direction.']);
+        }
+
+        return redirect()
+            ->route('admin.playlists.songs', $playlist)
+            ->with('success', 'Song order updated successfully.');
     }
 
 

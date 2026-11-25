@@ -1,77 +1,73 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 dark:text-gray-200 leading-tight">
-            Upload New Song
+        <nav class="text-sm text-gray-500 dark:text-gray-400" aria-label="{{ __('Breadcrumb') }}">
+            <a href="{{ route('admin.songs.index') }}" class="hover:text-gray-700 dark:hover:text-gray-200">{{ __('Songs') }}</a>
+            <span class="mx-1" aria-hidden="true">/</span>
+            <span>{{ __('Upload') }}</span>
+        </nav>
+        <h2 class="mt-1 text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl dark:text-white">
+            {{ __('Upload New Song') }}
         </h2>
     </x-slot>
 
-    <div class="py-8">
-        <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white dark:bg-gray-800 shadow-sm sm:rounded-lg p-6">
+    <div class="py-6 sm:py-8">
+        <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+            <form method="POST" action="{{ route('admin.songs.store') }}" enctype="multipart/form-data">
+                @csrf
 
-                <form method="POST" action="{{ route('admin.songs.store') }}" enctype="multipart/form-data">
+                <x-card>
+                    <x-slot name="header">
+                        <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ __('Song details') }}</h3>
+                        <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{{ __('Fields marked * are required.') }}</p>
+                    </x-slot>
 
-                    @csrf
+                    <div class="space-y-6">
+                        <!-- Title -->
+                        <div>
+                            <x-input-label for="title" :value="__('Song Title')" :required="true" />
+                            <x-text-input id="title" name="title" type="text" :value="old('title')" required maxlength="255"
+                                class="mt-1.5 block w-full" autofocus
+                                aria-describedby="{{ $errors->has('title') ? 'title-error' : '' }}"
+                                :aria-invalid="$errors->has('title') ? 'true' : null" />
+                            <x-input-error id="title-error" :messages="$errors->get('title')" class="mt-2" />
+                        </div>
 
-                    <div class="mb-5">
-                        <label for="title" class="block text-sm font-medium mb-2">
-                            Song Title *
-                        </label>
+                        <!-- Artist -->
+                        <div>
+                            <x-input-label for="artist" :value="__('Artist')" />
+                            <x-text-input id="artist" name="artist" type="text" :value="old('artist')" maxlength="255"
+                                class="mt-1.5 block w-full"
+                                aria-describedby="artist-help {{ $errors->has('artist') ? 'artist-error' : '' }}"
+                                :aria-invalid="$errors->has('artist') ? 'true' : null" />
+                            <p id="artist-help" class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ __('Optional. Leave blank if unknown.') }}</p>
+                            <x-input-error id="artist-error" :messages="$errors->get('artist')" class="mt-2" />
+                        </div>
 
-                        <input id="title" name="title" type="text" value="{{ old('title') }}" required
-                            maxlength="255"
-                            class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
-
-                        @error('title')
-                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                        @enderror
+                        <!-- Audio file -->
+                        <div>
+                            <x-input-label for="audio_file" :value="__('MP3 Audio File')" :required="true" />
+                            <input id="audio_file" name="audio_file" type="file" accept=".mp3,audio/mpeg" required
+                                aria-describedby="audio_file-help {{ $errors->has('audio_file') ? 'audio_file-error' : '' }}"
+                                @if ($errors->has('audio_file')) aria-invalid="true" @endif
+                                class="mt-1.5 block w-full cursor-pointer rounded-lg border border-gray-300 bg-white text-sm text-gray-700 shadow-sm file:me-4 file:cursor-pointer file:border-0 file:border-e file:border-gray-300 file:bg-gray-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-100 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-300 dark:file:border-gray-600 dark:file:bg-gray-800 dark:file:text-gray-200 dark:hover:file:bg-gray-700">
+                            <p id="audio_file-help" class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ __('MP3 files only. Maximum size: 20 MB.') }}</p>
+                            <x-input-error id="audio_file-error" :messages="$errors->get('audio_file')" class="mt-2" />
+                        </div>
                     </div>
 
-                    <div class="mb-5">
-                        <label for="artist" class="block text-sm font-medium mb-2">
-                            Artist
-                        </label>
-
-                        <input id="artist" name="artist" type="text" value="{{ old('artist') }}" maxlength="255"
-                            class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
-
-                        @error('artist')
-                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="mb-6">
-                        <label for="audio_file" class="block text-sm font-medium mb-2">
-                            MP3 Audio File *
-                        </label>
-
-                        <input id="audio_file" name="audio_file" type="file" accept=".mp3,audio/mpeg" required
-                            class="w-full rounded-md border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white p-2">
-
-                        <p class="text-sm text-gray-500 mt-2">
-                            MP3 files only. Maximum size: 20 MB.
-                        </p>
-
-                        @error('audio_file')
-                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="flex items-center gap-3">
-                        <button type="submit"
-                            class="px-5 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                            Upload Song
-                        </button>
-
-                        <a href="{{ route('admin.songs.index') }}"
-                            class="px-5 py-2 bg-gray-500 text-white rounded-md hover:bg-gray-600">
-                            Cancel
-                        </a>
-                    </div>
-
-                </form>
-
-            </div>
+                    <x-slot name="footer">
+                        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            <x-secondary-button :href="route('admin.songs.index')">{{ __('Cancel') }}</x-secondary-button>
+                            <x-primary-button>
+                                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                                </svg>
+                                {{ __('Upload Song') }}
+                            </x-primary-button>
+                        </div>
+                    </x-slot>
+                </x-card>
+            </form>
         </div>
     </div>
 </x-app-layout>
