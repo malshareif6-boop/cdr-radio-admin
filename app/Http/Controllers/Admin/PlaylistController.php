@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\SyncsRadioPlaylist;
 use App\Http\Controllers\Controller;
 use App\Models\Playlist;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use App\Models\Song;
 
 class PlaylistController extends Controller
 {
+    use SyncsRadioPlaylist;
+
     public function index(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
@@ -61,9 +64,12 @@ class PlaylistController extends Controller
             ]);
         });
 
-        return redirect()
+        // After commit: the active playlist may have changed.
+        $synced = $this->syncRadioPlaylist();
+
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.playlists.index')
-            ->with('success', 'Playlist created successfully.');
+            ->with('success', 'Playlist created successfully.'), $synced);
     }
 
     public function edit(Playlist $playlist)
@@ -102,9 +108,12 @@ class PlaylistController extends Controller
             ]);
         });
 
-        return redirect()
+        // After commit: activation state may have changed.
+        $synced = $this->syncRadioPlaylist();
+
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.playlists.index')
-            ->with('success', 'Playlist updated successfully.');
+            ->with('success', 'Playlist updated successfully.'), $synced);
     }
 
     public function manageSongs(Playlist $playlist)
@@ -145,9 +154,11 @@ class PlaylistController extends Controller
 
         $playlist->songs()->sync($syncData);
 
-        return redirect()
+        $synced = $this->syncRadioPlaylist();
+
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.playlists.index')
-            ->with('success', 'Playlist songs updated successfully.');
+            ->with('success', 'Playlist songs updated successfully.'), $synced);
     }
 
     public function moveSong(Request $request, Playlist $playlist, Song $song)
@@ -193,9 +204,12 @@ class PlaylistController extends Controller
                 ->withErrors(['direction' => 'This song cannot be moved further in that direction.']);
         }
 
-        return redirect()
+        // After commit: the order of the active playlist may have changed.
+        $synced = $this->syncRadioPlaylist();
+
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.playlists.songs', $playlist)
-            ->with('success', 'Song order updated successfully.');
+            ->with('success', 'Song order updated successfully.'), $synced);
     }
 
 

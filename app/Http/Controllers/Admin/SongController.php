@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\SyncsRadioPlaylist;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSongRequest;
 use App\Models\Song;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Log;
 
 class SongController extends Controller
 {
+    use SyncsRadioPlaylist;
+
     /**
      * Display a listing of the songs.
      */
@@ -119,9 +122,12 @@ class SongController extends Controller
             'is_active' => ! $song->is_active,
         ]);
 
-        return redirect()
+        // Inactive songs are excluded from the stream.
+        $synced = $this->syncRadioPlaylist();
+
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.songs.index')
-            ->with('success', 'Song status updated successfully.');
+            ->with('success', 'Song status updated successfully.'), $synced);
     }
 
     public function destroy(Song $song)
@@ -129,11 +135,23 @@ class SongController extends Controller
         // Store the file path before deleting the database record
         $filePath = $song->file_path;
 
-        // Delete the song and its playlist relationships
+        // 1. Delete the song and its playlist relationships
         $song->delete();
 
-        // Delete the physical audio file
-        if ($filePath) {
+        // 2. Regenerate the M3U so it no longer references the file
+        $synced = $this->syncRadioPlaylist();
+
+        // 3. Delete the physical audio file, only once the M3U no longer
+        //    references it. If the sync failed, keep the file so the stream
+        //    never points at a missing track; it can be removed after a
+        //    successful "php artisan radio:sync".
+        if ($filePath && ! $synced) {
+            Log::warning('Kept audio file because the radio sync failed.', [
+                'file_path' => $filePath,
+            ]);
+        }
+
+        if ($filePath && $synced) {
             try {
                 Storage::disk('radio_music')->delete($filePath);
             } catch (\Throwable $e) {
@@ -144,8 +162,8 @@ class SongController extends Controller
             }
         }
 
-        return redirect()
+        return $this->withRadioSyncWarning(redirect()
             ->route('admin.songs.index')
-            ->with('success', 'Song deleted successfully.');
+            ->with('success', 'Song deleted successfully.'), $synced);
     }
 }

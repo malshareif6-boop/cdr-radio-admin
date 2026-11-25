@@ -48,7 +48,7 @@ The data plane keeps running if the dashboard or admin browser is closed.
 Admin ─> Nginx ─> PHP-FPM (Laravel) ─> MySQL
                       │ writes MP3 files + active.m3u (+ version marker)
                       ▼
-              /var/lib/radio/  ──read──> Liquidsoap ──MP3──> Icecast ──> Branch players
+              /opt/radio/  ──read──> Liquidsoap ──MP3──> Icecast ──> Branch players
 ```
 
 **Key decisions (summary):**
@@ -195,8 +195,8 @@ Time-box: if `composer create-project` / Breeze install fails and is not fixed i
 | Nginx | Serves Laravel via PHP-FPM; (Stage B) TLS + proxies `/stream` | PHP-FPM, Icecast |
 | Laravel | Auth, validation, upload, DB, writes playlist files, reads Icecast status | MySQL, filesystem, Icecast status (HTTP GET) |
 | MySQL | Songs, playlists, order, admin | Laravel only |
-| `/var/lib/radio/music` | MP3 files (outside web root) | Laravel writes, Liquidsoap reads |
-| `/var/lib/radio/playlist/active.m3u` (+ `active.version`) | Contract between control and data planes | Laravel writes, Liquidsoap (and optionally systemd) read |
+| `/opt/radio/music` | MP3 files (outside web root) | Laravel writes, Liquidsoap reads |
+| `/opt/radio/playlist/active.m3u` (+ `active.version`) | Contract between control and data planes | Laravel writes, Liquidsoap (and optionally systemd) read |
 | Liquidsoap | Plays playlist forever, fallback, encodes MP3, pushes to Icecast | files, Icecast |
 | Icecast | One source in, many listeners out at `/radio.mp3` | Liquidsoap, listeners/Nginx |
 
@@ -222,8 +222,8 @@ flowchart TB
         A[Admin Browser] -->|HTTP Stage A / HTTPS Stage B| N[Nginx]
         N --> L[Laravel via PHP-FPM]
         L --> DB[(MySQL)]
-        L -->|store MP3| M[/var/lib/radio/music/]
-        L -->|temp file + rename| P[/var/lib/radio/playlist/active.m3u/]
+        L -->|store MP3| M[/opt/radio/music/]
+        L -->|temp file + rename| P[/opt/radio/playlist/active.m3u/]
         L -->|in-place write| V[/active.version marker/]
     end
 
@@ -262,7 +262,7 @@ flowchart TD
 
 ## 9. Audio Streaming Data Flow
 
-1. **Upload:** validate → store under a random name in `/var/lib/radio/music/` → DB row.
+1. **Upload:** validate → store under a random name in `/opt/radio/music/` → DB row.
 2. **Change:** admin edits playlist → DB transaction → `PlaylistSyncService` writes `active.m3u` (temp file in the same directory, then rename) and updates `active.version` in place.
 3. **Detection:** per the mechanism selected by SPIKE-R (13.4).
 4. **Apply:** the **currently playing track is not cut** under mechanisms A/B/B′ (to be proven, T00/T11). Under C it is cut by design (restart).
@@ -383,7 +383,7 @@ erDiagram
 **Icecast** is the "transmitter": a source client connects once, Icecast keeps a live buffer per mount point and hands it to every listener over HTTP. **Liquidsoap** is the "automation/DJ": a script describing *playlist → fallback → encoder → Icecast*.
 
 ### 13.2 Audio
-MP3 only (P0). Liquidsoap re-encodes everything to one consistent MP3 stream. Validation: Laravel (extension, MIME via fileinfo, size ≤ ~20 MB) + `ffprobe` audio-stream check. Files stored outside the web root in `/var/lib/radio/music/` (group `radio`, setgid), never served by Nginx.
+MP3 only (P0). Liquidsoap re-encodes everything to one consistent MP3 stream. Validation: Laravel (extension, MIME via fileinfo, size ≤ ~20 MB) + `ffprobe` audio-stream check. Files stored outside the web root in `/opt/radio/music/` (group `radio`, setgid), never served by Nginx.
 
 ### 13.3 Liquidsoap design (concepts; confirm names with `liquidsoap -h <function>`, A4)
 1. `playlist` source on `active.m3u`, **normal** (non-shuffled) order, looping.
@@ -530,13 +530,15 @@ UFW baseline: default deny incoming; allow only the public ports of the current 
 ### 14.4 Layout, users and permissions
 
 ```
-/var/lib/radio/music/            group radio, setgid, 2775
-/var/lib/radio/playlist/         active.m3u, active.version (group radio, setgid)
-/var/lib/radio/fallback/         emergency.mp3 (read-only for liquidsoap)
+/opt/radio/                      root-owned, NOT writable by www-data
+/opt/radio/radio.liq             Liquidsoap config (NOT writable by www-data)
+/opt/radio/music/                group radio, setgid, 2775 (Laravel writes MP3s)
+/opt/radio/playlist/             active.m3u, active.version (group radio, setgid, 2775)
+/opt/radio/fallback/             emergency.mp3 (read-only for liquidsoap)
 /etc/icecast2/icecast.xml        passwords (restricted)
-/etc/liquidsoap/radio.liq  +  radio.env (secret, 600/640)
 /var/www/radio-admin/            Laravel (web root = public/)
 ```
+**Confirmed paths (decision):** music `/opt/radio/music/`, playlist `/opt/radio/playlist/active.m3u`, version marker `/opt/radio/playlist/active.version`, Liquidsoap config `/opt/radio/radio.liq`. Laravel gets write access **only** to `/opt/radio/music/` and `/opt/radio/playlist/` (the atomic temp-file + rename needs write access to the playlist directory), never to `/opt/radio/` itself or `radio.liq`. Laravel `.env`: `RADIO_MUSIC_PATH=/opt/radio/music`, `RADIO_PLAYLIST_PATH=/opt/radio/playlist/active.m3u`, `RADIO_VERSION_PATH=/opt/radio/playlist/active.version`.
 `www-data` and `liquidsoap` both join group `radio`. Verify both directions in advance (A17): `sudo -u www-data` can write; `sudo -u liquidsoap` can read.
 
 ### 14.5 Decisions A–F (short)
@@ -548,7 +550,7 @@ UFW baseline: default deny incoming; allow only the public ports of the current 
 - **F. Scaling:** Section 23.
 
 ### 14.6 Reliability and operations
-systemd units (`Restart=always`, short `RestartSec`) for Liquidsoap (and Icecast via its own unit); logs via `journalctl -u`; Laravel log in `storage/logs`; backups (P1): `mysqldump` + `/var/lib/radio` + configs; unattended security updates enabled. **Do not describe this as high availability.**
+systemd units (`Restart=always`, short `RestartSec`) for Liquidsoap (and Icecast via its own unit); logs via `journalctl -u`; Laravel log in `storage/logs`; backups (P1): `mysqldump` + `/opt/radio` + configs; unattended security updates enabled. **Do not describe this as high availability.**
 
 ---
 
@@ -771,7 +773,7 @@ v1 summed to ~9 h/day with almost no slack on Day 3. Revision 2 plans **≈ 8 h 
 - Six 30-second tracks T1…T6, each clearly announcing its number.
 - Playlist A = [T1, T2, T3]; Playlist B = [T6, T5, T4]; both created in Laravel; **A active**.
 - Device 1 = laptop (browser); Device 2 = phone on mobile data (browser). Optionally Device 3 = VLC.
-- Terminal on the VPS with `journalctl -u radio-liquidsoap -f` and `watch cat /var/lib/radio/playlist/active.m3u`; stopwatch.
+- Terminal on the VPS with `journalctl -u radio-liquidsoap -f` and `watch cat /opt/radio/playlist/active.m3u`; stopwatch.
 
 **Steps and expected observations**
 
@@ -972,7 +974,7 @@ README: title/status/**public URL**/demo credentials; Arabic + English summary; 
 | Silent on one device | Autoplay/blocked network | Press Play; try VLC |
 | Services missing after reboot | Not enabled | `systemctl is-enabled` |
 
-Backups: nightly `mysqldump` + `/var/lib/radio` + configs, copied off-server; document restore order (DB → files → configs → services).
+Backups: nightly `mysqldump` + `/opt/radio` + configs, copied off-server; document restore order (DB → files → configs → services).
 
 ---
 
