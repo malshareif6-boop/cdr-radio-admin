@@ -12,6 +12,11 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+
+Route::get('/listen', function () {
+    return view('listen');
+})->name('listen');
+
 Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
