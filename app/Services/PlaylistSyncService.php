@@ -89,9 +89,9 @@ class PlaylistSyncService
      */
     private function write(): array
     {
-        [$playlistId, $paths, $skipped] = $this->collectTrackPaths();
+        [$playlistId, $tracks, $skipped] = $this->collectTrackPaths();
 
-        $content = $this->buildM3u($paths);
+        $content = $this->buildM3u($tracks);
 
         $playlistPath = (string) config('radio.playlist_path');
         $versionPath = (string) config('radio.version_path');
@@ -116,7 +116,7 @@ class PlaylistSyncService
 
         return [
             'status' => $unchanged ? self::STATUS_UNCHANGED : self::STATUS_WRITTEN,
-            'track_count' => count($paths),
+            'track_count' => count($tracks),
             'skipped' => $skipped,
             'playlist_id' => $playlistId,
             'synced_at' => now()->toIso8601String(),
@@ -124,9 +124,9 @@ class PlaylistSyncService
     }
 
     /**
-     * Absolute, validated paths of active songs in the active playlist.
+     * Validated active tracks with their display metadata.
      *
-     * @return array{0: int|null, 1: list<string>, 2: int}
+     * @return array{0: int|null, 1: list<array{path: string, title: string, artist: string}>, 2: int}
      */
     private function collectTrackPaths(): array
     {
@@ -140,10 +140,10 @@ class PlaylistSyncService
         $songs = $playlist->songs()
             ->where('songs.is_active', true)
             ->orderBy('songs.id') // tie-breaker after pivot position
-            ->get(['songs.id', 'songs.file_path']);
+            ->get(['songs.id', 'songs.file_path', 'songs.title', 'songs.artist']);
 
         $root = $this->musicRoot();
-        $paths = [];
+        $tracks = [];
         $skipped = 0;
 
         foreach ($songs as $song) {
@@ -158,10 +158,18 @@ class PlaylistSyncService
                 continue;
             }
 
-            $paths[] = $path;
+            $tracks[] = [
+                'path' => $path,
+                'title' => trim((string) $song->title) !== ''
+                    ? trim((string) $song->title)
+                    : 'Unknown Title',
+                'artist' => trim((string) $song->artist) !== ''
+                    ? trim((string) $song->artist)
+                    : 'Unknown Artist',
+            ];
         }
 
-        return [$playlist->id, $paths, $skipped];
+        return [$playlist->id, $tracks, $skipped];
     }
 
     private function musicRoot(): string
@@ -186,11 +194,12 @@ class PlaylistSyncService
             return null;
         }
 
-        $real = realpath($root.DIRECTORY_SEPARATOR.$relative);
+        $real = realpath($root . DIRECTORY_SEPARATOR . $relative);
+
 
         // Must exist, be a regular file, and stay inside the music root
         // (rejects symlinks pointing elsewhere).
-        if ($real === false || ! is_file($real) || ! str_starts_with($real, $root.DIRECTORY_SEPARATOR)) {
+        if ($real === false || ! is_file($real) || ! str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
             return null;
         }
 
@@ -201,14 +210,35 @@ class PlaylistSyncService
         return $real;
     }
 
-    /**
-     * @param  list<string>  $paths
-     */
-    private function buildM3u(array $paths): string
-    {
-        $lines = array_merge(['#EXTM3U'], $paths);
 
-        return implode("\n", $lines)."\n";
+    /**
+     * Escape a value for Liquidsoap's quoted annotate metadata.
+     */
+    private function escapeLiquidsoapMetadata(string $value): string
+    {
+        $value = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', trim($value)) ?? '';
+
+        return str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+    }
+
+    /**
+     * @param list<array{path: string, title: string, artist: string}> $tracks
+     */
+    private function buildM3u(array $tracks): string
+    {
+        $lines = ['#EXTM3U'];
+
+        foreach ($tracks as $track) {
+            $title = $this->escapeLiquidsoapMetadata($track['title']);
+            $artist = $this->escapeLiquidsoapMetadata($track['artist']);
+            $song = $this->escapeLiquidsoapMetadata(
+                $track['artist'] . ' - ' . $track['title']
+            );
+
+            $lines[] = 'annotate:title="' . $title . '",artist="' . $artist . '",song="' . $song . '":' . $track['path'];
+        }
+
+        return implode("\n", $lines) . "\n";
     }
 
     private function ensureDirectory(string $directory): void
@@ -229,7 +259,7 @@ class PlaylistSyncService
     private function atomicWrite(string $target, string $content): void
     {
         $directory = dirname($target);
-        $temp = $directory.DIRECTORY_SEPARATOR.'.'.basename($target).'.'.bin2hex(random_bytes(8)).'.tmp';
+        $temp = $directory . DIRECTORY_SEPARATOR . '.' . basename($target) . '.' . bin2hex(random_bytes(8)) . '.tmp';
 
         $handle = @fopen($temp, 'x');
 
@@ -270,7 +300,7 @@ class PlaylistSyncService
     {
         $line = is_file($path) ? @file_get_contents($path) : false;
 
-        return is_string($line) && str_ends_with(rtrim($line), ' '.$hash);
+        return is_string($line) && str_ends_with(rtrim($line), ' ' . $hash);
     }
 
     /**
@@ -278,7 +308,7 @@ class PlaylistSyncService
      */
     private function writeVersion(string $path, string $hash): void
     {
-        $line = now()->format('Y-m-d\TH:i:s.uP').' '.$hash."\n";
+        $line = now()->format('Y-m-d\TH:i:s.uP') . ' ' . $hash . "\n";
 
         if (@file_put_contents($path, $line, LOCK_EX) === false) {
             throw new RuntimeException('Could not write the playlist version marker.');
