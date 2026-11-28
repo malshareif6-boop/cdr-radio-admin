@@ -28,6 +28,12 @@ return [
     'version_path' => env('RADIO_VERSION_PATH')
         ?: storage_path('app/private/radio/playlist/active.version'),
 
+    // Current track metadata written by Liquidsoap.
+    'now_playing_path' => env('RADIO_NOW_PLAYING_PATH')
+        ?: dirname(env('RADIO_PLAYLIST_PATH')
+            ?: storage_path('app/private/radio/playlist/active.m3u'))
+            . '/now-playing.json',
+
     // Permissions applied to the written M3U (readable by the Liquidsoap user).
     'file_mode' => 0644,
 

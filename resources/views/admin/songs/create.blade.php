@@ -12,7 +12,13 @@
 
     <div class="py-6 sm:py-8">
         <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-            <form method="POST" action="{{ route('admin.songs.store') }}" enctype="multipart/form-data">
+            @if (request()->query('upload_error') === 'too_large')
+                <div role="alert" class="mb-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+                    The uploaded file is too large. Please choose an MP3 file no larger than 20 MB.
+                </div>
+            @endif
+
+            <form id="song-upload-form" method="POST" action="{{ route('admin.songs.store') }}" enctype="multipart/form-data">
                 @csrf
 
                 <x-card>
@@ -52,6 +58,7 @@
                                 class="mt-1.5 block w-full cursor-pointer rounded-lg border border-gray-300 bg-white text-sm text-gray-700 shadow-sm file:me-4 file:cursor-pointer file:border-0 file:border-e file:border-gray-300 file:bg-gray-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-100 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-300 dark:file:border-gray-600 dark:file:bg-gray-800 dark:file:text-gray-200 dark:hover:file:bg-gray-700">
                             <p id="audio_file-help" class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ __('MP3 files only. Maximum size: 20 MB.') }}</p>
                             <x-input-error id="audio_file-error" :messages="$errors->get('audio_file')" class="mt-2" />
+                            <p id="audio_file-client-error" class="mt-2 text-sm text-red-600 dark:text-red-400" role="alert" aria-live="polite" hidden></p>
                         </div>
                     </div>
 
@@ -70,4 +77,57 @@
             </form>
         </div>
     </div>
-</x-app-layout>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('song-upload-form');
+    const input = document.getElementById('audio_file');
+    const clientError = document.getElementById('audio_file-client-error');
+    const serverError = document.getElementById('audio_file-error');
+    const largeUploadBanner = document.querySelector('[data-upload-too-large]');
+
+    if (!form || !input || !clientError) return;
+
+    const maxBytes = 20 * 1024 * 1024;
+
+    function validateFile() {
+        const file = input.files && input.files[0];
+
+        clientError.textContent = '';
+        clientError.hidden = true;
+
+        if (serverError) {
+            serverError.textContent = '';
+            serverError.hidden = true;
+        }
+
+        if (largeUploadBanner) largeUploadBanner.hidden = true;
+
+        if (!file) return true;
+
+        if (!file.name.toLowerCase().endsWith('.mp3')) {
+            clientError.textContent = 'Unsupported file format. Please choose an MP3 file only.';
+            clientError.hidden = false;
+            return false;
+        }
+
+        if (file.size > maxBytes) {
+            clientError.textContent = 'The MP3 file is too large. Maximum allowed size is 20 MB.';
+            clientError.hidden = false;
+            return false;
+        }
+
+        return true;
+    }
+
+    input.addEventListener('change', validateFile);
+
+    form.addEventListener('submit', (event) => {
+        if (!validateFile()) {
+            event.preventDefault();
+            input.focus();
+        }
+    });
+});
+</script>
+\n</x-app-layout>

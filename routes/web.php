@@ -17,6 +17,37 @@ Route::get('/listen', function () {
     return view('listen');
 })->name('listen');
 
+
+Route::get('/api/now-playing', function () {
+    $path = config('radio.now_playing_path');
+
+    if (!is_file($path) || !is_readable($path)) {
+        return response()->json([
+            'title' => null,
+            'artist' => null,
+            'status' => 'waiting',
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    $metadata = json_decode(file_get_contents($path), true);
+
+    if (!is_array($metadata)) {
+        return response()->json([
+            'title' => null,
+            'artist' => null,
+            'status' => 'waiting',
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    return response()->json([
+        'title' => is_string($metadata['title'] ?? null)
+            ? $metadata['title'] : null,
+        'artist' => is_string($metadata['artist'] ?? null)
+            ? $metadata['artist'] : null,
+        'status' => 'playing',
+    ])->header('Cache-Control', 'no-store');
+})->name('radio.now-playing');
+
 Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');

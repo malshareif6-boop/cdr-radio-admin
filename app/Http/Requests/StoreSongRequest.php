@@ -2,24 +2,15 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreSongRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
@@ -38,8 +29,23 @@ class StoreSongRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'audio_file.uploaded' =>
-            'The uploaded file is too large. Maximum allowed size is 20 MB.',
+            'title.required' => 'Please enter the song title.',
+            'title.max' => 'The song title cannot exceed 255 characters.',
+            'artist.max' => 'The artist name cannot exceed 255 characters.',
+
+            'audio_file.required' => 'Please select an MP3 audio file.',
+            'audio_file.file' => 'The selected file could not be uploaded. Please try again.',
+            'audio_file.extensions' => 'Unsupported file format. Please upload an MP3 file only.',
+            'audio_file.mimetypes' => 'Invalid audio format. The file must be a valid MP3 audio file.',
+            'audio_file.max' => 'The MP3 file is too large. Maximum allowed size is 20 MB.',
+            'audio_file.uploaded' => 'The upload failed or the file is too large. Maximum allowed size is 20 MB.',
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'audio_file' => 'MP3 audio file',
         ];
     }
 }

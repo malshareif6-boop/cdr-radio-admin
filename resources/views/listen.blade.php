@@ -144,6 +144,43 @@
             margin-bottom: 22px;
         }
 
+        .now-playing {
+            margin: 0 auto 25px;
+            padding: 20px;
+            max-width: 440px;
+            border: 1px solid #a78bfa30;
+            border-radius: 16px;
+            background: #a78bfa0d;
+        }
+
+        .now-playing-label {
+            color: #a78bfa;
+            font-size: 10px;
+            font-weight: bold;
+            letter-spacing: 3px;
+            margin-bottom: 12px;
+        }
+
+        .track-title {
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+        }
+
+        .track-artist {
+            color: #aaa7c0;
+            font-size: 14px;
+            margin-top: 7px;
+            overflow-wrap: anywhere;
+        }
+
+        .track-waiting {
+            color: #aaa7c0;
+            font-size: 14px;
+        }
+
         .controls {
             display: flex;
             align-items: center;
@@ -256,6 +293,12 @@
         <section class="player">
             <div class="station">CDR GROUP · INTERNET RADIO</div>
 
+            <div class="now-playing" aria-live="polite">
+                <div class="now-playing-label">NOW PLAYING</div>
+                <div class="track-title" id="trackTitle">Waiting for next track...</div>
+                <div class="track-artist" id="trackArtist"></div>
+            </div>
+
             <div class="controls">
                 <button class="play-btn" id="playButton"
                         aria-label="Play radio">▶</button>
@@ -273,7 +316,7 @@
         </section>
 
         <audio id="radio" preload="none">
-            <source src="http://167.114.120.41:8000/radio"
+            <source src="/radio-stream"
                     type="audio/mpeg">
         </audio>
     </main>
@@ -288,6 +331,37 @@
         const status = document.getElementById('status');
         const volume = document.getElementById('volume');
         const visualizer = document.getElementById('visualizer');
+
+        const trackTitle = document.getElementById('trackTitle');
+        const trackArtist = document.getElementById('trackArtist');
+
+        async function updateNowPlaying() {
+            try {
+                const response = await fetch('/api/now-playing', {
+                    cache: 'no-store'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Now Playing request failed');
+                }
+
+                const track = await response.json();
+
+                if (track.status === 'playing' && track.title) {
+                    trackTitle.textContent = track.title;
+                    trackArtist.textContent = track.artist || 'Unknown Artist';
+                } else {
+                    trackTitle.textContent = 'Waiting for next track...';
+                    trackArtist.textContent = '';
+                }
+            } catch (error) {
+                trackTitle.textContent = 'Track information unavailable';
+                trackArtist.textContent = '';
+            }
+        }
+
+        updateNowPlaying();
+        setInterval(updateNowPlaying, 10000);
 
         radio.volume = 0.8;
 
